@@ -13,6 +13,10 @@ from sqlalchemy import Boolean, DateTime, Integer, String, create_engine, func, 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from starlette.middleware.sessions import SessionMiddleware
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 BASE_DIR = Path(__file__).resolve().parent
 APP_NAME = os.getenv("APP_NAME", "SMART HOST")
 OWNER_LABEL = os.getenv("OWNER_LABEL", "SMART BOY")
