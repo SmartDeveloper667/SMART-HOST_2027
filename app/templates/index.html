@@ -1,27 +1,8 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#10172a"><title>{{APP_NAME}} · Control Panel</title>
-<link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-<aside class="sidebar">
-<div class="brand"><span class="brand-mark">S</span><div><b>SMART HOST</b><small>PREMIUM CLOUD</small></div></div>
-<nav><a class="active" href="/">▦ &nbsp; Overview</a><a href="#bots">◈ &nbsp; My Bots</a><a href="#resources">◫ &nbsp; Resources</a><a href="#account">◎ &nbsp; Account</a></nav>
-<div class="side-foot">POWERED BY <b>{{OWNER_LABEL}}</b></div>
-</aside>
-<main>
-<header><div><p class="eyebrow">CONTROL CENTER</p><h1>Welcome to SMART HOST</h1><p class="muted">Your Telegram bot hosting workspace.</p></div><div class="profile"><span class="avatar">S</span><span><b>{{OWNER_LABEL}}</b><small>Owner workspace</small></span></div></header>
-<section class="notice"><b>Getting started</b><span>Initial panel preview. Authentication and live bot execution are planned for the next stage.</span></section>
-<section class="stats" id="resources">
-<article class="stat"><span>BOT PROJECTS</span><strong>0</strong><small>No bots added yet</small></article>
-<article class="stat"><span>CPU USAGE</span><strong>—</strong><small>Worker agent not connected</small></article>
-<article class="stat"><span>MEMORY</span><strong>—</strong><small>Worker agent not connected</small></article>
-<article class="stat"><span>STORAGE</span><strong>—</strong><small>Worker agent not connected</small></article>
-</section>
-<section class="panel" id="bots"><div class="panel-head"><div><h2>Your bot projects</h2><p class="muted">Manage your Telegram music bots from one place.</p></div><button disabled>＋ Add bot · Coming soon</button></div>
-<div class="empty"><div class="empty-icon">⌘</div><h3>No bot projects yet</h3><p>Projects will appear here after secure sign-in and runner setup.</p></div></section>
-<footer>SMART HOST <span>•</span> {{OWNER_LABEL}} <span>•</span> v0.1.0</footer>
-</main>
-</body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1020"><title>{{APP_NAME}} · SMART BOY</title><link rel="stylesheet" href="/static/style.css"></head>
+<body class="auth-page"><main class="auth-shell"><div class="brand centered"><span class="brand-mark">S</span><div><b>SMART HOST</b><small>PREMIUM CLOUD</small></div></div><div class="auth-card"><p class="eyebrow">SMART BOY CLOUD PLATFORM</p><h1>Host your Telegram bots.</h1><p class="muted">One clean workspace to manage your bot projects, deployments and resources.</p><div class="login-actions">
+<a class="oauth google" href="/auth/google"><span class="oauth-icon">G</span> Continue with Google</a>
+<a class="oauth github" href="/auth/github"><span class="oauth-icon">⌘</span> Continue with GitHub</a>
+</div>
+<div class="setup-hint"><b>Login setup</b><p>OAuth buttons become active after you add the Google and GitHub client credentials to your hosting environment.</p></div>
+<p class="fine-print">By continuing, you agree to use the service responsibly. Never share bot tokens or account passwords.</p></div><footer>SMART HOST <span>•</span> {{OWNER_LABEL}}</footer></main></body></html>
