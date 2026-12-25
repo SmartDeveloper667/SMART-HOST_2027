@@ -287,10 +287,16 @@ async def owner_dashboard(request: Request):
         f"<tr><td>{html.escape(u.name)}</td><td>{html.escape(u.email)}</td><td>{html.escape(u.provider.title())}</td><td>{'Owner' if u.is_owner else 'User'}</td></tr>"
         for u in recent_users
     ) or '<tr><td colspan="4">No accounts yet.</td></tr>'
-    return render("owner.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USERS_COUNT=str(users_count), PROJECTS_COUNT=str(projects_count), WAITING_COUNT=str(waiting_count), PROJECT_ROWS=project_rows, USER_ROWS=rows)
+    return render("owner.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USERS_COUNT=str(users_count), PROJECTS_COUNT=str(projects_count), WAITING_COUNT=str(waiting_count), PROJECT_ROWS=project_rows, USER_ROWS=rows, CSRF_TOKEN=html.escape(request.session.get("csrf_hint", "")))
 
 
 @app.post("/logout")
 async def logout(request: Request):
+    user = require_user(request)
+    form = await request.form()
+    token = str(form.get("csrf_token", ""))
+    expected = str(request.session.get("csrf_hint", ""))
+    if not token or not expected or not __import__("hmac").compare_digest(token, expected):
+        raise HTTPException(status_code=403, detail="Your session expired. Refresh the page and try again.")
     request.session.clear()
     return RedirectResponse("/", status_code=303)
