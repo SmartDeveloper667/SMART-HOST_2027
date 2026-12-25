@@ -56,6 +56,16 @@ class User(Base):
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class BotProject(Base):
+    __tablename__ = "bot_projects"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    repository_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), default="waiting_for_runner", nullable=False)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 Base.metadata.create_all(engine)
 
 oauth = OAuth()
@@ -201,7 +211,31 @@ async def auth_callback(request: Request, provider: str):
 @app.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(request: Request):
     user = require_user(request)
-    return render("dashboard.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USER_EMAIL=html.escape(user.email), PROVIDER=html.escape(user.provider.title()), AVATAR=user.avatar_url or "")
+    with SessionLocal() as db:
+        projects = db.scalars(select(BotProject).where(BotProject.user_id == user.id).order_by(BotProject.created_at.desc())).all()
+    project_rows = "".join(
+        f'<article class="project-card"><div><b>{html.escape(p.name)}</b><small>{html.escape(p.repository_url)}</small></div><span class="status">{ "Waiting for runner" if p.status == "waiting_for_runner" else html.escape(p.status) }</span></article>'
+        for p in projects
+    ) or '<div class="empty"><div class="empty-icon">⌘</div><h3>No bot projects yet</h3><p>Create a project below. Running bots will be enabled when the isolated runner is connected.</p></div>'
+    return render("dashboard.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USER_EMAIL=html.escape(user.email), PROVIDER=html.escape(user.provider.title()), AVATAR=user.avatar_url or "", PROJECT_COUNT=str(len(projects)), PROJECT_ROWS=project_rows, CSRF_TOKEN=html.escape(request.session.get("csrf_hint", "")))
+
+
+@app.post("/bots/create")
+async def create_bot_project(request: Request):
+    user = require_user(request)
+    form = await request.form()
+    if not form.get("csrf_token") or form.get("csrf_token") != request.session.get("csrf_hint"):
+        raise HTTPException(status_code=403, detail="Invalid form session. Refresh and try again.")
+    name = str(form.get("name", "")).strip()
+    repository_url = str(form.get("repository_url", "")).strip()
+    if not name or len(name) > 80:
+        raise HTTPException(status_code=400, detail="Project name must be between 1 and 80 characters.")
+    if not (repository_url.startswith("https://github.com/") and len(repository_url) <= 500 and repository_url.count("/") >= 4):
+        raise HTTPException(status_code=400, detail="Enter a valid public GitHub repository URL.")
+    with SessionLocal() as db:
+        db.add(BotProject(user_id=user.id, name=name, repository_url=repository_url, status="waiting_for_runner"))
+        db.commit()
+    return RedirectResponse("/dashboard?created=1", status_code=303)
 
 
 @app.get("/owner", response_class=HTMLResponse)
