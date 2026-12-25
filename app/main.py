@@ -111,8 +111,8 @@ async def home(request: Request):
         "index.html",
         APP_NAME=APP_NAME,
         OWNER_LABEL=OWNER_LABEL,
-        GOOGLE_ENABLED="true" if GOOGLE_ENABLED else "false",
-        GITHUB_ENABLED="true" if GITHUB_ENABLED else "false",
+        GOOGLE_LOGIN='<a class="oauth google" href="/auth/google"><span class="oauth-icon">G</span> Continue with Google</a>' if GOOGLE_ENABLED else '<div class="oauth disabled">Google login · Add OAuth credentials</div>',
+        GITHUB_LOGIN='<a class="oauth github" href="/auth/github"><span class="oauth-icon">⌘</span> Continue with GitHub</a>' if GITHUB_ENABLED else '<div class="oauth disabled">GitHub login · Add OAuth credentials</div>',
     )
 
 
@@ -123,7 +123,7 @@ async def login(request: Request):
 
 @app.get("/auth/{provider}")
 async def auth_start(request: Request, provider: str):
-    if provider not in ("google", "github") or provider not in oauth:
+    if provider not in ("google", "github") or (provider == "google" and not GOOGLE_ENABLED) or (provider == "github" and not GITHUB_ENABLED):
         raise HTTPException(status_code=503, detail=f"{provider.title()} login is not configured yet.")
     redirect_uri = request.url_for("auth_callback", provider=provider)
     return await oauth.create_client(provider).authorize_redirect(request, redirect_uri)
