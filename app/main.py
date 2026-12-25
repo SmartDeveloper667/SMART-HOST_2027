@@ -1,24 +1,209 @@
-from pathlib import Path
-import os
+from __future__ import annotations
 
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+import os
+from pathlib import Path
+from urllib.parse import urlparse
+
+from authlib.integrations.starlette_client import OAuth, OAuthError
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import Boolean, DateTime, Integer, String, create_engine, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from starlette.middleware.sessions import SessionMiddleware
 
 BASE_DIR = Path(__file__).resolve().parent
 APP_NAME = os.getenv("APP_NAME", "SMART HOST")
 OWNER_LABEL = os.getenv("OWNER_LABEL", "SMART BOY")
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
+OWNER_EMAILS = {e.strip().lower() for e in os.getenv("OWNER_EMAILS", "").split(",") if e.strip()}
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./smart_host.db")
 
-app = FastAPI(title=APP_NAME, version="0.1.0")
+if ENVIRONMENT == "production" and (not SECRET_KEY or SECRET_KEY == "change-me"):
+    raise RuntimeError("Set a strong SECRET_KEY before running in production.")
+if not SECRET_KEY:
+    SECRET_KEY = "local-development-only-change-this-secret"
+
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)
+    provider_id: Mapped[str] = mapped_column(String(120), nullable=False, unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(320), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    is_owner: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+Base.metadata.create_all(engine)
+
+oauth = OAuth()
+if os.getenv("GOOGLE_CLIENT_ID") and os.getenv("GOOGLE_CLIENT_SECRET"):
+    oauth.register(
+        name="google",
+        client_id=os.getenv("GOOGLE_CLIENT_ID"),
+        client_secret=os.getenv("GOOGLE_CLIENT_SECRET"),
+        server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+        client_kwargs={"scope": "openid email profile"},
+    )
+if os.getenv("GITHUB_CLIENT_ID") and os.getenv("GITHUB_CLIENT_SECRET"):
+    oauth.register(
+        name="github",
+        client_id=os.getenv("GITHUB_CLIENT_ID"),
+        client_secret=os.getenv("GITHUB_CLIENT_SECRET"),
+        access_token_url="https://github.com/login/oauth/access_token",
+        authorize_url="https://github.com/login/oauth/authorize",
+        api_base_url="https://api.github.com/",
+        client_kwargs={"scope": "read:user user:email"},
+    )
+
+app = FastAPI(title=APP_NAME, version="0.2.0")
+app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, https_only=ENVIRONMENT == "production", same_site="lax")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+
+def render(template: str, **values: str) -> HTMLResponse:
+    page = (BASE_DIR / "templates" / template).read_text(encoding="utf-8")
+    for key, value in values.items():
+        page = page.replace("{{" + key + "}}", str(value))
+    return HTMLResponse(page)
+
+
+def current_user(request: Request) -> User | None:
+    user_id = request.session.get("user_id")
+    if not user_id:
+        return None
+    with SessionLocal() as db:
+        return db.get(User, int(user_id))
+
+
+def require_user(request: Request) -> User:
+    user = current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in first.")
+    return user
 
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": APP_NAME}
+    return {"status": "ok", "service": APP_NAME, "version": "0.2.0"}
 
 
 @app.get("/", response_class=HTMLResponse)
-async def dashboard():
-    page = (BASE_DIR / "templates" / "index.html").read_text(encoding="utf-8")
-    return page.replace("{{APP_NAME}}", APP_NAME).replace("{{OWNER_LABEL}}", OWNER_LABEL)
+async def home(request: Request):
+    user = current_user(request)
+    if user:
+        return RedirectResponse("/owner" if user.is_owner else "/dashboard", status_code=303)
+    return render(
+        "index.html",
+        APP_NAME=APP_NAME,
+        OWNER_LABEL=OWNER_LABEL,
+        GOOGLE_ENABLED="true" if "google" in oauth else "false",
+        GITHUB_ENABLED="true" if "github" in oauth else "false",
+    )
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login(request: Request):
+    return await home(request)
+
+
+@app.get("/auth/{provider}")
+async def auth_start(request: Request, provider: str):
+    if provider not in ("google", "github") or provider not in oauth:
+        raise HTTPException(status_code=503, detail=f"{provider.title()} login is not configured yet.")
+    redirect_uri = request.url_for("auth_callback", provider=provider)
+    return await oauth.create_client(provider).authorize_redirect(request, redirect_uri)
+
+
+@app.get("/auth/{provider}/callback", name="auth_callback")
+async def auth_callback(request: Request, provider: str):
+    if provider not in ("google", "github") or provider not in oauth:
+        raise HTTPException(status_code=404, detail="Unknown login provider.")
+    client = oauth.create_client(provider)
+    try:
+        token = await client.authorize_access_token(request)
+    except OAuthError:
+        return RedirectResponse("/?error=oauth", status_code=303)
+
+    if provider == "google":
+        profile = token.get("userinfo")
+        if not profile:
+            response = await client.get("https://openidconnect.googleapis.com/v1/userinfo", token=token)
+            profile = response.json()
+        provider_id = str(profile.get("sub", ""))
+        email = (profile.get("email") or "").lower()
+        verified = bool(profile.get("email_verified"))
+        name = profile.get("name") or email.split("@")[0]
+        avatar = profile.get("picture")
+    else:
+        response = await client.get("user", token=token)
+        profile = response.json()
+        provider_id = str(profile.get("id", ""))
+        email = (profile.get("email") or "").lower()
+        if not email:
+            emails_response = await client.get("user/emails", token=token)
+            emails = emails_response.json()
+            primary = next((item for item in emails if item.get("primary") and item.get("verified")), None)
+            email = (primary or {}).get("email", "").lower()
+        verified = bool(email)
+        name = profile.get("name") or profile.get("login") or email.split("@")[0]
+        avatar = profile.get("avatar_url")
+
+    if not provider_id or not email or not verified:
+        return render("login_error.html", APP_NAME=APP_NAME, ERROR="A verified email address is required. Check your provider account settings and try again.")
+
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.provider == provider, User.provider_id == provider_id))
+        if user is None:
+            user = User(provider=provider, provider_id=provider_id, email=email, name=name, avatar_url=avatar)
+            db.add(user)
+        user.email = email
+        user.name = name
+        user.avatar_url = avatar
+        user.is_owner = email in OWNER_EMAILS
+        db.commit()
+        db.refresh(user)
+        request.session.clear()
+        request.session["user_id"] = user.id
+        request.session["csrf_hint"] = os.urandom(16).hex()
+        destination = "/owner" if user.is_owner else "/dashboard"
+    return RedirectResponse(destination, status_code=303)
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+async def dashboard(request: Request):
+    user = require_user(request)
+    return render("dashboard.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=user.name, USER_EMAIL=user.email, PROVIDER=user.provider.title(), AVATAR=user.avatar_url or "")
+
+
+@app.get("/owner", response_class=HTMLResponse)
+async def owner_dashboard(request: Request):
+    user = require_user(request)
+    if not user.is_owner:
+        return RedirectResponse("/dashboard", status_code=303)
+    with SessionLocal() as db:
+        users_count = db.scalar(select(func.count()).select_from(User)) or 0
+        recent_users = db.scalars(select(User).order_by(User.created_at.desc()).limit(12)).all()
+    rows = "".join(
+        f"<tr><td>{u.name}</td><td>{u.email}</td><td>{u.provider.title()}</td><td>{'Owner' if u.is_owner else 'User'}</td></tr>"
+        for u in recent_users
+    ) or '<tr><td colspan="4">No accounts yet.</td></tr>'
+    return render("owner.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=user.name, USERS_COUNT=str(users_count), USER_ROWS=rows)
+
+
+@app.post("/logout")
+async def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse("/", status_code=303)
