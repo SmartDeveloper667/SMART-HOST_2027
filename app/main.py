@@ -192,7 +192,7 @@ async def auth_callback(request: Request, provider: str):
 @app.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(request: Request):
     user = require_user(request)
-    return render("dashboard.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=user.name, USER_EMAIL=user.email, PROVIDER=user.provider.title(), AVATAR=user.avatar_url or "")
+    return render("dashboard.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USER_EMAIL=html.escape(user.email), PROVIDER=html.escape(user.provider.title()), AVATAR=user.avatar_url or "")
 
 
 @app.get("/owner", response_class=HTMLResponse)
@@ -207,7 +207,7 @@ async def owner_dashboard(request: Request):
         f"<tr><td>{html.escape(u.name)}</td><td>{html.escape(u.email)}</td><td>{html.escape(u.provider.title())}</td><td>{'Owner' if u.is_owner else 'User'}</td></tr>"
         for u in recent_users
     ) or '<tr><td colspan="4">No accounts yet.</td></tr>'
-    return render("owner.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=user.name, USERS_COUNT=str(users_count), USER_ROWS=rows)
+    return render("owner.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USERS_COUNT=str(users_count), USER_ROWS=rows)
 
 
 @app.post("/logout")
