@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
+import html
+from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlparse
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import FastAPI, HTTPException, Request
@@ -19,6 +20,10 @@ SECRET_KEY = os.getenv("SECRET_KEY", "")
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
 OWNER_EMAILS = {e.strip().lower() for e in os.getenv("OWNER_EMAILS", "").split(",") if e.strip()}
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./smart_host.db")
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
 
 if ENVIRONMENT == "production" and (not SECRET_KEY or SECRET_KEY == "change-me"):
     raise RuntimeError("Set a strong SECRET_KEY before running in production.")
@@ -43,7 +48,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     is_owner: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 Base.metadata.create_all(engine)
@@ -199,7 +204,7 @@ async def owner_dashboard(request: Request):
         users_count = db.scalar(select(func.count()).select_from(User)) or 0
         recent_users = db.scalars(select(User).order_by(User.created_at.desc()).limit(12)).all()
     rows = "".join(
-        f"<tr><td>{u.name}</td><td>{u.email}</td><td>{u.provider.title()}</td><td>{'Owner' if u.is_owner else 'User'}</td></tr>"
+        f"<tr><td>{html.escape(u.name)}</td><td>{html.escape(u.email)}</td><td>{html.escape(u.provider.title())}</td><td>{'Owner' if u.is_owner else 'User'}</td></tr>"
         for u in recent_users
     ) or '<tr><td colspan="4">No accounts yet.</td></tr>'
     return render("owner.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=user.name, USERS_COUNT=str(users_count), USER_ROWS=rows)
