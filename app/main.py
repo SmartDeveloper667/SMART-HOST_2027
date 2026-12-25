@@ -20,6 +20,7 @@ load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent
 APP_NAME = os.getenv("APP_NAME", "SMART HOST")
 OWNER_LABEL = os.getenv("OWNER_LABEL", "SMART BOY")
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
 SECRET_KEY = os.getenv("SECRET_KEY", "")
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
 OWNER_EMAILS = {e.strip().lower() for e in os.getenv("OWNER_EMAILS", "").split(",") if e.strip()}
@@ -134,7 +135,11 @@ async def login(request: Request):
 async def auth_start(request: Request, provider: str):
     if provider not in ("google", "github") or (provider == "google" and not GOOGLE_ENABLED) or (provider == "github" and not GITHUB_ENABLED):
         raise HTTPException(status_code=503, detail=f"{provider.title()} login is not configured yet.")
-    redirect_uri = request.url_for("auth_callback", provider=provider)
+    redirect_uri = (
+        f"{PUBLIC_BASE_URL}/auth/{provider}/callback"
+        if PUBLIC_BASE_URL
+        else request.url_for("auth_callback", provider=provider)
+    )
     return await oauth.create_client(provider).authorize_redirect(request, redirect_uri)
 
 
