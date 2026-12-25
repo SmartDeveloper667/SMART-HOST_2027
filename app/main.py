@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import html
+from urllib.parse import urlsplit
 from datetime import datetime
 from pathlib import Path
 
@@ -230,8 +231,20 @@ async def create_bot_project(request: Request):
     repository_url = str(form.get("repository_url", "")).strip()
     if not name or len(name) > 80:
         raise HTTPException(status_code=400, detail="Project name must be between 1 and 80 characters.")
-    if not (repository_url.startswith("https://github.com/") and len(repository_url) <= 500 and repository_url.count("/") >= 4):
-        raise HTTPException(status_code=400, detail="Enter a valid public GitHub repository URL.")
+    parsed = urlsplit(repository_url)
+    repo_parts = [part for part in parsed.path.strip("/").split("/") if part]
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc.lower() != "github.com"
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or len(repo_parts) != 2
+        or any(part in (".", "..") for part in repo_parts)
+        or len(repository_url) > 500
+    ):
+        raise HTTPException(status_code=400, detail="Enter a valid GitHub repository URL in https://github.com/owner/repository format.")
     with SessionLocal() as db:
         db.add(BotProject(user_id=user.id, name=name, repository_url=repository_url, status="waiting_for_runner"))
         db.commit()
@@ -246,11 +259,18 @@ async def owner_dashboard(request: Request):
     with SessionLocal() as db:
         users_count = db.scalar(select(func.count()).select_from(User)) or 0
         recent_users = db.scalars(select(User).order_by(User.created_at.desc()).limit(12)).all()
+        projects_count = db.scalar(select(func.count()).select_from(BotProject)) or 0
+        waiting_count = db.scalar(select(func.count()).select_from(BotProject).where(BotProject.status == "waiting_for_runner")) or 0
+        recent_projects = db.scalars(select(BotProject).order_by(BotProject.created_at.desc()).limit(20)).all()
+    project_rows = "".join(
+        f'<tr><td>{html.escape(p.name)}</td><td>{html.escape(p.repository_url)}</td><td>{p.user_id}</td><td>Waiting for runner</td></tr>'
+        for p in recent_projects
+    ) or '<tr><td colspan="4">No bot projects submitted yet.</td></tr>'
     rows = "".join(
         f"<tr><td>{html.escape(u.name)}</td><td>{html.escape(u.email)}</td><td>{html.escape(u.provider.title())}</td><td>{'Owner' if u.is_owner else 'User'}</td></tr>"
         for u in recent_users
     ) or '<tr><td colspan="4">No accounts yet.</td></tr>'
-    return render("owner.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USERS_COUNT=str(users_count), USER_ROWS=rows)
+    return render("owner.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USERS_COUNT=str(users_count), PROJECTS_COUNT=str(projects_count), WAITING_COUNT=str(waiting_count), PROJECT_ROWS=project_rows, USER_ROWS=rows)
 
 
 @app.post("/logout")
