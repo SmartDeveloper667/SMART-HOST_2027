@@ -131,7 +131,7 @@ async def auth_start(request: Request, provider: str):
 
 @app.get("/auth/{provider}/callback", name="auth_callback")
 async def auth_callback(request: Request, provider: str):
-    if provider not in ("google", "github") or provider not in oauth:
+    if provider not in ("google", "github") or (provider == "google" and not GOOGLE_ENABLED) or (provider == "github" and not GITHUB_ENABLED):
         raise HTTPException(status_code=404, detail="Unknown login provider.")
     client = oauth.create_client(provider)
     try:
