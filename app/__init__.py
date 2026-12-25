@@ -1,0 +1,1 @@
+"""SMART HOST application package."""
