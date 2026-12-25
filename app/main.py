@@ -49,7 +49,9 @@ class User(Base):
 Base.metadata.create_all(engine)
 
 oauth = OAuth()
-if os.getenv("GOOGLE_CLIENT_ID") and os.getenv("GOOGLE_CLIENT_SECRET"):
+GOOGLE_ENABLED = bool(os.getenv("GOOGLE_CLIENT_ID") and os.getenv("GOOGLE_CLIENT_SECRET"))
+GITHUB_ENABLED = bool(os.getenv("GITHUB_CLIENT_ID") and os.getenv("GITHUB_CLIENT_SECRET"))
+if GOOGLE_ENABLED:
     oauth.register(
         name="google",
         client_id=os.getenv("GOOGLE_CLIENT_ID"),
@@ -57,7 +59,7 @@ if os.getenv("GOOGLE_CLIENT_ID") and os.getenv("GOOGLE_CLIENT_SECRET"):
         server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
         client_kwargs={"scope": "openid email profile"},
     )
-if os.getenv("GITHUB_CLIENT_ID") and os.getenv("GITHUB_CLIENT_SECRET"):
+if GITHUB_ENABLED:
     oauth.register(
         name="github",
         client_id=os.getenv("GITHUB_CLIENT_ID"),
@@ -109,8 +111,8 @@ async def home(request: Request):
         "index.html",
         APP_NAME=APP_NAME,
         OWNER_LABEL=OWNER_LABEL,
-        GOOGLE_ENABLED="true" if "google" in oauth else "false",
-        GITHUB_ENABLED="true" if "github" in oauth else "false",
+        GOOGLE_ENABLED="true" if GOOGLE_ENABLED else "false",
+        GITHUB_ENABLED="true" if GITHUB_ENABLED else "false",
     )
 
 
