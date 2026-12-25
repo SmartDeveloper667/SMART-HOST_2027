@@ -251,6 +251,21 @@ async def create_bot_project(request: Request):
     return RedirectResponse("/dashboard?created=1", status_code=303)
 
 
+@app.post("/bots/{project_id}/delete")
+async def delete_bot_project(request: Request, project_id: int):
+    user = require_user(request)
+    form = await request.form()
+    if not form.get("csrf_token") or form.get("csrf_token") != request.session.get("csrf_hint"):
+        raise HTTPException(status_code=403, detail="Invalid form session. Refresh and try again.")
+    with SessionLocal() as db:
+        project = db.get(BotProject, project_id)
+        if project is None or project.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Bot project not found.")
+        db.delete(project)
+        db.commit()
+    return RedirectResponse("/dashboard?deleted=1", status_code=303)
+
+
 @app.get("/owner", response_class=HTMLResponse)
 async def owner_dashboard(request: Request):
     user = require_user(request)
