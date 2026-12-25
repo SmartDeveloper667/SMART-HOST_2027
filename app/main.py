@@ -219,7 +219,8 @@ async def dashboard(request: Request):
         for p in projects
     ) or '<div class="empty"><div class="empty-icon">⌘</div><h3>No bot projects yet</h3><p>Create a project below. Running bots will be enabled when the isolated runner is connected.</p></div>'
     notice = request.query_params.get("created") and "Project saved successfully." or request.query_params.get("deleted") and "Project deleted successfully." or ""
-    return render("dashboard.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USER_EMAIL=html.escape(user.email), PROVIDER=html.escape(user.provider.title()), AVATAR=user.avatar_url or "", PROJECT_COUNT=str(len(projects)), PROJECT_ROWS=project_rows, CSRF_TOKEN=html.escape(request.session.get("csrf_hint", "")), FLASH_MESSAGE=html.escape(notice))
+    flash_message = '<div class="flash">' + html.escape(notice) + '</div>' if notice else ""
+    return render("dashboard.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USER_EMAIL=html.escape(user.email), PROVIDER=html.escape(user.provider.title()), AVATAR=user.avatar_url or "", PROJECT_COUNT=str(len(projects)), PROJECT_ROWS=project_rows, CSRF_TOKEN=html.escape(request.session.get("csrf_hint", "")), FLASH_MESSAGE=flash_message)
 
 
 @app.post("/bots/create")
