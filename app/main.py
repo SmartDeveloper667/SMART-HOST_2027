@@ -215,7 +215,7 @@ async def dashboard(request: Request):
     with SessionLocal() as db:
         projects = db.scalars(select(BotProject).where(BotProject.user_id == user.id).order_by(BotProject.created_at.desc())).all()
     project_rows = "".join(
-        f'<article class="project-card"><div><b>{html.escape(p.name)}</b><small>{html.escape(p.repository_url)}</small></div><span class="status">{ "Waiting for runner" if p.status == "waiting_for_runner" else html.escape(p.status) }</span></article>'
+        f'<article class="project-card"><div><b>{html.escape(p.name)}</b><small>{html.escape(p.repository_url)}</small></div><span class="status">{ "Waiting for runner" if p.status == "waiting_for_runner" else html.escape(p.status) }</span><form method="post" action="/bots/{p.id}/delete"><input type="hidden" name="csrf_token" value="{html.escape(request.session.get("csrf_hint", ""))}"><button class="danger" type="submit">Delete</button></form></article>'
         for p in projects
     ) or '<div class="empty"><div class="empty-icon">⌘</div><h3>No bot projects yet</h3><p>Create a project below. Running bots will be enabled when the isolated runner is connected.</p></div>'
     return render("dashboard.html", APP_NAME=APP_NAME, OWNER_LABEL=OWNER_LABEL, USER_NAME=html.escape(user.name), USER_EMAIL=html.escape(user.email), PROVIDER=html.escape(user.provider.title()), AVATAR=user.avatar_url or "", PROJECT_COUNT=str(len(projects)), PROJECT_ROWS=project_rows, CSRF_TOKEN=html.escape(request.session.get("csrf_hint", "")))
